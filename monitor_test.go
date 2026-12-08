@@ -36,7 +36,7 @@ func TestMonitor_Processed(t *testing.T) {
 
 func TestMonitor_Committed(t *testing.T) {
 	stat := new(MockStats)
-	stat.On("Inc", "commit.commits", int64(1), mock.Anything)
+	stat.On("Inc", "commit.commits", int64(1), []interface{}(nil))
 	stat.On("Timing", "commit.latency", time.Second, mock.Anything)
 	stat.On("Gauge", "monitor.back-pressure", mock.Anything, mock.Anything)
 

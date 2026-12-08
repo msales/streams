@@ -122,7 +122,7 @@ func (m *monitor) runFlush() {
 
 			case "commit":
 				m.stats.Timing("commit.latency", time.Duration(int64(event.Latency)/event.Count))
-				m.stats.Inc("commit.commits", event.Count, 1)
+				m.stats.Inc("commit.commits", event.Count)
 			}
 		}
 
