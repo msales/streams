@@ -46,6 +46,13 @@ type SourceConfig struct {
 	ErrorsBufferSize int
 
 	CommitStrategy CommitStrategy
+
+	// StatsDisabled turns off the source stats: messages consumed, lag,
+	// consumer errors and rebalances, tagged with topic and consumer group.
+	StatsDisabled bool
+	// StatsInterval is how often messages consumed and lag are reported.
+	// Defaults to 10s.
+	StatsInterval time.Duration
 }
 
 // NewSourceConfig creates a new Kafka source configuration.
@@ -206,6 +213,7 @@ type Source struct {
 	consumeWG *sync.WaitGroup
 	consumer  *consumerHandler
 	tracker   *consumptionTracker
+	stats     *sourceStats
 
 	commitStrategy CommitStrategy
 	keyDecoder     Decoder
@@ -229,6 +237,8 @@ func NewSource(c *SourceConfig) (*Source, error) {
 		return nil, err
 	}
 
+	consumer.stats = newSourceStats(c)
+
 	ctx, cancel := context.WithCancel(c.Ctx)
 	s := &Source{
 		done:     doneCh,
@@ -241,6 +251,7 @@ func NewSource(c *SourceConfig) (*Source, error) {
 		client:    client,
 		consumer:  consumer,
 		tracker:   tracker,
+		stats:     consumer.stats,
 		consumeWG: &sync.WaitGroup{},
 
 		commitStrategy: c.CommitStrategy,
@@ -326,6 +337,7 @@ func (s *Source) Close() error {
 	close(s.done)
 	s.cancel()
 	s.consumeWG.Wait()
+	s.stats.close()
 
 	return s.client.Close()
 }
@@ -374,8 +386,10 @@ func (s *Source) readErrors() {
 			return
 		case err := <-s.errs:
 			s.lastErr = err
+			s.stats.failed()
 		case err := <-s.client.Errors():
 			s.lastErr = err
+			s.stats.failed()
 		}
 	}
 }
@@ -399,6 +413,7 @@ type consumerHandler struct {
 	done      chan struct{}
 
 	tracker *consumptionTracker
+	stats   *sourceStats
 
 	session     sarama.ConsumerGroupSession
 	sessionLock sync.RWMutex
@@ -438,6 +453,8 @@ func (c *consumerHandler) Setup(session sarama.ConsumerGroupSession) error {
 	c.session = session
 	c.sessionLock.Unlock()
 
+	c.stats.rebalanced()
+
 	c.readyWG.Done()
 
 	return nil
@@ -460,6 +477,9 @@ func (c *consumerHandler) ConsumeClaim(session sarama.ConsumerGroupSession, clai
 	// Do not move the code below to a goroutine.
 	// The `ConsumeClaim` itself is called within a goroutine, see:
 	// https://github.com/IBM/sarama/blob/main/consumer_group.go#L27-L29
+	position := c.stats.claim(claim)
+	defer c.stats.release(position)
+
 	for {
 		select {
 		case message, ok := <-claim.Messages():
@@ -468,6 +488,7 @@ func (c *consumerHandler) ConsumeClaim(session sarama.ConsumerGroupSession, clai
 			}
 
 			c.tracker.MarkConsumed(message.Partition, message.Offset)
+			position.consumedMessage(message.Offset)
 			select {
 			case c.messages <- message:
 			// This is to avoid deadlocking during shutdown in a case where:

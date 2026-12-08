@@ -2,7 +2,7 @@
 
 ## Project Description
 
-**Language:** Go 1.17  
+**Language:** Go 1.22  
 **Module:** `github.com/msales/streams/v6`  
 **Purpose:** A lightweight stream processing library. While Kafka is the primary use case, it supports processing from any source via a pluggable Source/Processor/Pipe architecture.  
 **Key dependencies:** Shopify/sarama (Kafka client), msales/pkg/v4 (internal utilities), stretchr/testify (testing), DATA-DOG/go-sqlmock (SQL test mocks), xdg/scram (SASL/SCRAM auth), golang.org/x/xerrors (error wrapping).
