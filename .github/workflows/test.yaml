@@ -26,3 +26,4 @@ jobs:
           test: true
           vet: true
           race: false
+          staticcheck_version: latest
